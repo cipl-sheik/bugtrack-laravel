@@ -15,6 +15,8 @@ use Throwable;
  */
 class BugTrackReporter
 {
+    public const REPORTED_ATTRIBUTE = 'bugtrack_exception_reported';
+
     private const MAX_FRAMES = 30;
 
     private const CONTEXT_LINES = 5;
@@ -31,6 +33,14 @@ class BugTrackReporter
         self::$reported[$id] = true;
 
         [$url, $key] = self::endpoint();
+
+        if (function_exists('app') && ! app()->runningInConsole()) {
+            try {
+                request()->attributes->set(self::REPORTED_ATTRIBUTE, true);
+            } catch (Throwable $ignored) {
+                // No HTTP request is bound.
+            }
+        }
 
         if (! config('bugtracking.enabled') || $url === '' || $key === '' || self::isIgnored($e)) {
             return;
@@ -58,13 +68,82 @@ class BugTrackReporter
             }
         }
 
-        if ($e instanceof HttpExceptionInterface) {
-            return $e->getStatusCode() < 500;
+        return false;
+    }
+
+    /**
+     * Reports an HTTP error response that did not throw an exception.
+     */
+    public static function reportStatus(int $status, $request = null): void
+    {
+        if ($status < 400 || $status > 599 || ! config('bugtracking.enabled')) {
+            return;
         }
 
-        return $e instanceof ValidationException
-            || $e instanceof AuthenticationException
-            || $e instanceof TokenMismatchException;
+        [$url, $key] = self::endpoint();
+        if ($url === '' || $key === '') {
+            return;
+        }
+
+        $reason = \Symfony\Component\HttpFoundation\Response::$statusTexts[$status] ?? '';
+        $message = trim('HTTP '.$status.' '.$reason);
+
+        try {
+            self::send($url, $key, array_filter([
+                'event_id' => self::uuid(),
+                'level' => $status >= 500 ? 'error' : 'warning',
+                'environment' => (string) config('bugtracking.environment'),
+                'platform' => 'php',
+                'timestamp' => gmdate('c'),
+                'transaction' => self::transaction(),
+                'server_name' => $_SERVER['SERVER_NAME'] ?? gethostname(),
+                'exception' => [
+                    'type' => 'HTTP '.$status,
+                    'message' => $message,
+                ],
+                'request' => self::requestContext(),
+                'response' => ['status' => $status],
+                'user' => self::userContext(),
+                'runtime' => [
+                    'name' => 'php',
+                    'version' => PHP_VERSION,
+                    'os_name' => php_uname('s'),
+                    'os_version' => php_uname('r'),
+                    'laravel' => self::laravelVersion(),
+                ],
+                'sdk' => [
+                    'name' => 'bugtrack-laravel',
+                    'version' => BugTrackServiceProvider::VERSION,
+                ],
+            ], static function ($value) {
+                return $value !== null && $value !== '';
+            }));
+        } catch (Throwable $ignored) {
+            // Reporting must never replace the original response.
+        }
+    }
+
+    private static function statusCode(Throwable $e): ?int
+    {
+        if ($e instanceof HttpExceptionInterface) {
+            $code = $e->getStatusCode();
+            return $code >= 100 && $code <= 599 ? $code : null;
+        }
+        if ($e instanceof ValidationException) {
+            $code = (int) $e->status;
+            return $code >= 100 && $code <= 599 ? $code : 422;
+        }
+        if ($e instanceof AuthenticationException) {
+            return 401;
+        }
+        if ($e instanceof TokenMismatchException) {
+            return 419;
+        }
+        if (! function_exists('app') || app()->runningInConsole()) {
+            return null;
+        }
+
+        return 500;
     }
 
     /**
@@ -123,6 +202,7 @@ class BugTrackReporter
             ],
             'stacktrace' => self::frames($e),
             'request' => self::requestContext(),
+            'response' => ($status = self::statusCode($e)) !== null ? ['status' => $status] : null,
             'user' => self::userContext(),
             'runtime' => [
                 'name' => 'php',

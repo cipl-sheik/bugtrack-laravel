@@ -8,7 +8,7 @@ use Throwable;
 
 class BugTrackServiceProvider extends ServiceProvider
 {
-    public const VERSION = '1.1.0';
+    public const VERSION = '1.2.0';
 
     public function register(): void
     {
@@ -32,5 +32,18 @@ class BugTrackServiceProvider extends ServiceProvider
                 BugTrackReporter::report($e);
             });
         });
+
+        if (! $this->app->runningInConsole()) {
+            $this->app->booted(function () {
+                try {
+                    $kernel = $this->app->make(\Illuminate\Contracts\Http\Kernel::class);
+                    if (method_exists($kernel, 'pushMiddleware')) {
+                        $kernel->pushMiddleware(BugTrackStatusMiddleware::class);
+                    }
+                } catch (Throwable $ignored) {
+                    // Status responses are optional when the HTTP kernel is unavailable.
+                }
+            });
+        }
     }
 }

@@ -40,8 +40,8 @@ return [
     | Ignored exceptions
     |--------------------------------------------------------------------------
     |
-    | Extra exception classes to skip. Validation, auth, CSRF, and HTTP
-    | responses below 500 are always ignored.
+    | Extra exception classes to skip. HTTP error responses, including 4xx
+    | statuses such as 403, are reported with their service code.
     |
     */
 

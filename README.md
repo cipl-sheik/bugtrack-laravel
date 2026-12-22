@@ -78,7 +78,7 @@ JSON matching the Go ingest contract:
 - `request`, `user`, `runtime`, `sdk`
 - `X-Bugtrack-Key` (and `Authorization: Bearer`)
 
-Validation, auth, CSRF, and HTTP 4xx errors are not reported.
+HTTP error responses, including 4xx statuses such as 403 and 5xx statuses such as 500, are reported with `response.status`. Exception classes listed in `bugtracking.ignore` are still skipped.
 
 Reporting is fire-and-forget. If the Go API is down, the original Laravel error is unchanged.
 
