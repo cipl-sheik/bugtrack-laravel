@@ -12,14 +12,17 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class BugTrackStatusMiddleware
 {
+    public const REPORTED_ATTRIBUTE = 'bugtrack_exception_reported';
+
     public function handle(Request $request, Closure $next): mixed
     {
         $response = $next($request);
 
         if ($response instanceof Response) {
             $status = $response->getStatusCode();
-            if ($status >= 400 && $status <= 599 && ! $request->attributes->get(BugTrackReporter::REPORTED_ATTRIBUTE)) {
-                BugTrackReporter::reportStatus($status, $request);
+            if ($status >= 400 && $status <= 599 && ! $request->attributes->get(self::REPORTED_ATTRIBUTE)) {
+                BugTrack::captureHttpStatus($status);
+                $request->attributes->set(self::REPORTED_ATTRIBUTE, true);
             }
         }
 

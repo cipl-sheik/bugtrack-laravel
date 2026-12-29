@@ -1,8 +1,8 @@
 {
     "name": "ciplnew/bugtracking",
     "type": "library",
-    "description": "Report Laravel exceptions to the BugTrack Go API",
-    "keywords": ["bug", "bugtrack", "bugtracking", "laravel", "error-tracking"],
+    "description": "BugTrack PHP SDK for Laravel, Core PHP, Symfony, and CodeIgniter",
+    "keywords": ["bug", "bugtrack", "bugtracking", "php", "laravel", "symfony", "codeigniter", "error-tracking", "appradar"],
     "license": "MIT",
     "authors": [
         {
@@ -14,17 +14,32 @@
     "require": {
         "php": "^8.1",
         "ext-curl": "*",
-        "ext-json": "*",
-        "illuminate/support": "^10.0|^11.0|^12.0"
+        "ext-json": "*"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^10.5"
+    },
+    "suggest": {
+        "illuminate/support": "Laravel auto-discovery and request/user context",
+        "symfony/http-kernel": "Bind Symfony kernel events with BugTrack::bindSymfony()",
+        "codeigniter4/framework": "Auto-register CodeIgniter 4 events"
     },
     "autoload": {
         "psr-4": {
-            "Ciplnew\\BugTracking\\": "src"
+            "Ciplnew\\BugTracking\\": "src/"
+        },
+        "files": [
+            "src/aliases.php"
+        ]
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Ciplnew\\BugTracking\\Tests\\": "tests/"
         }
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "1.x-dev"
+            "dev-main": "2.x-dev"
         },
         "laravel": {
             "providers": [

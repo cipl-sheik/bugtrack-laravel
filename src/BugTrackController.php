@@ -14,7 +14,7 @@ class BugTrackController
     public static function bugTrack($e, $linesBefore = 5, $linesAfter = 5)
     {
         if ($e instanceof Throwable) {
-            BugTrackReporter::report($e);
+            BugTrack::captureException($e);
         }
 
         return 0;

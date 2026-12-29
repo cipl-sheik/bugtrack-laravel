@@ -1,101 +1,105 @@
-# BugTrack Laravel package
+# BugTrack PHP package
 
-Reports Laravel exceptions to the **Go BugTrack API** (`POST /api/v1/ingest`).
+One Composer package for **Laravel, Core PHP, Symfony, CodeIgniter 3, and CodeIgniter 4**.
 
-This package no longer talks to the old Python endpoint at `https://bugtracking.colanapps.in/api/bugtrack/`.
+```bash
+composer require ciplnew/bugtracking
+```
+
+It reports exceptions, fatals, warnings, and HTTP 4xx/5xx responses to the BugTrack ingest API (`POST /api/v1/ingest`). Every error event includes `response.status` when the HTTP code is known, for example `403` or `500`. Status-only responses without an exception are reported as `HTTP 403`, `HTTP 404`, `HTTP 500`, and so on.
+
+This package does **not** require Laravel. Laravel apps get auto-discovery. Core PHP, Symfony, and CodeIgniter call `BugTrack::init()`.
 
 ## Requirements
 
 - PHP 8.1+
-- Laravel 10, 11, or 12
-- A running BugTrack Go API (default `http://127.0.0.1:8080`)
-- A project API key from the BugTrack dashboard
+- `ext-curl` and `ext-json`
+- A BugTrack / AppRadar project API key
 
-## Install
+## Configure
 
-Packagist has no tagged releases yet, so require **`dev-main`** from GitHub:
-
-```bash
-composer config repositories.bugtrack vcs https://github.com/cipl-sheik/bugtrack-laravel.git
-composer require ciplnew/bugtracking
+```env
+BUGTRACK_ENABLED=true
+BUGTRACK_URL=https://appradar.colanapps.in/api/v1/ingest
+BUGTRACK_KEY=YOUR_PROJECT_KEY
+BUGTRACK_ENVIRONMENT=production
 ```
 
-That is the full install. Laravel package auto-discovery registers `BugTrackServiceProvider`. Exceptions are reported automatically.
+DSN form: `BUGTRACK_DSN=https://YOUR_PROJECT_KEY@appradar.colanapps.in/1`
 
-**Do not** add any of the following (those were for the old Python package):
+`BUG_TRCAK_KEY` is still read if `BUGTRACK_KEY` is empty.
 
-- `Ciplnew\BugTracking\BugTrackServiceProvider::class` in `config/app.php` or `bootstrap/providers.php`
-- `BugTrackController::bugTrack($e)` in `bootstrap/app.php` or `app/Exceptions/Handler.php`
+## Laravel
 
-If auto-discovery is disabled, register the provider only:
+Leave package auto-discovery enabled. `BugTrackServiceProvider` registers automatically.
 
-Laravel 12 / 11 (`bootstrap/providers.php`):
-
-```php
-return [
-    App\Providers\AppServiceProvider::class,
-    Ciplnew\BugTracking\BugTrackServiceProvider::class,
-];
-```
-
-Laravel 10 (`config/app.php`):
-
-```php
-Ciplnew\BugTracking\BugTrackServiceProvider::class,
-```
-
-Publish config (optional):
+Optional:
 
 ```bash
 php artisan vendor:publish --tag=bugtracking-config
 ```
 
-## Configure
+Do not add `BugTrackController::bugTrack($e)` in `Handler.php` unless you are maintaining a legacy install.
 
-In the host app `.env`:
+## Core PHP
 
-```env
-BUGTRACK_ENABLED=true
-BUGTRACK_DSN=http://YOUR_PROJECT_KEY@127.0.0.1:8080/1
-BUGTRACK_ENVIRONMENT=local
+Call `init()` once from a file every page already includes:
+
+```php
+require __DIR__ . '/vendor/autoload.php';
+
+\Ciplnew\BugTracking\BugTrack::init([
+    'url' => getenv('BUGTRACK_URL'),
+    'key' => getenv('BUGTRACK_KEY'),
+    'environment' => getenv('BUGTRACK_ENVIRONMENT') ?: 'production',
+    'project_root' => __DIR__,
+]);
 ```
 
-Or URL + key:
+The old class name `\Ciplnew\BugTrackingPhp\BugTrack` still works as an alias.
 
-```env
-BUGTRACK_URL=http://127.0.0.1:8080/api/v1/ingest
-BUGTRACK_KEY=YOUR_PROJECT_KEY
+## Symfony
+
+```php
+require __DIR__ . '/../vendor/autoload.php';
+
+\Ciplnew\BugTracking\BugTrack::init();
+
+$kernel = new Kernel($_SERVER['APP_ENV'] ?? 'prod', (bool) ($_SERVER['APP_DEBUG'] ?? false));
+\Ciplnew\BugTracking\BugTrack::bindSymfony($kernel);
 ```
 
-`BUG_TRCAK_KEY` is still read as a fallback so existing env files keep working. A key alone is not enough to hit the old Python site — set `BUGTRACK_DSN` or `BUGTRACK_URL` to your **Go** API.
+## CodeIgniter 4
+
+Call `BugTrack::init()` from `public/index.php` after Composer autoload.
+
+## CodeIgniter 3
+
+Call `BugTrack::init()` from `index.php` after Composer autoload.
+
+## Manual capture
+
+```php
+try {
+    risky();
+} catch (\Throwable $e) {
+    \Ciplnew\BugTracking\BugTrack::captureException($e);
+    throw $e;
+}
+
+\Ciplnew\BugTracking\BugTrack::setUser(['id' => $userId, 'email' => $email]);
+\Ciplnew\BugTracking\BugTrack::setTag('queue', 'billing');
+\Ciplnew\BugTracking\BugTrack::addBreadcrumb('app', 'checkout started');
+```
 
 ## What is sent
 
-JSON matching the Go ingest contract:
+JSON matching the Go ingest contract: `exception`, `stacktrace` with source context, `request`, `response.status` for HTTP 4xx/5xx, `user`, `runtime`, `framework`, `tags`, `breadcrumbs`, `sdk.name=bugtrack` (`bugtrack-laravel` on Laravel).
 
-- `exception.type` / `exception.message` / `exception.file` / `exception.line`
-- `stacktrace` frames with Sentry-style `pre_context`, `context_line`, and `post_context`
-- `request`, `user`, `runtime`, `sdk`
-- `X-Bugtrack-Key` (and `Authorization: Bearer`)
+HTTP codes covered:
+- Exception responses such as `401`, `403`, `404`, `419`, `422`, `429`, and `500`
+- Status-only responses in `400`–`599`, including a controller that returns `403` without throwing
+- Unhandled web exceptions default to `500` when no other status is set
+- CLI/cron jobs send HTTP status when `report_http_in_cli` is enabled
 
-HTTP error responses, including 4xx statuses such as 403 and 5xx statuses such as 500, are reported with `response.status`. Exception classes listed in `bugtracking.ignore` are still skipped.
-
-Reporting is fire-and-forget. If the Go API is down, the original Laravel error is unchanged.
-
-## Migrating an app that used the Python package
-
-1. `composer require ciplnew/bugtracking:dev-main` (with the GitHub `repositories` entry above).
-2. Remove `BugTrackController::bugTrack($e)` from `bootstrap/app.php` / `Handler.php`.
-3. Remove the extra provider line if auto-discovery is enabled.
-4. Replace the colanapps Python URL with the Go DSN or `BUGTRACK_URL`.
-5. Keep `BUG_TRCAK_KEY` or rename it to `BUGTRACK_KEY`.
-
-## Legacy Handler.php
-
-Older installs called:
-
-```php
-\Ciplnew\BugTracking\BugTrackController::bugTrack($e);
-```
-
-That method still works and now posts to the Go API. Remove it if the service provider is registered, or the same exception may be sent twice (the reporter de-dupes by object id within a request).
+The client sends `X-BugTrack-Key`. Reporting is fire-and-forget. Set `BUGTRACK_TRACE=1` to print ingest HTTP status on stderr.

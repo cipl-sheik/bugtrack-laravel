@@ -47,6 +47,19 @@ return [
 
     'ignore' => [],
 
+    /*
+    |--------------------------------------------------------------------------
+    | HTTP status capture
+    |--------------------------------------------------------------------------
+    |
+    | When true, BugTrack reports HTTP 4xx/5xx responses and includes
+    | response.status on exception events. Status-only responses such as a
+    | controller returning 403 without throwing are also reported.
+    |
+    */
+
+    'capture_http_status' => env('BUGTRACK_CAPTURE_HTTP_STATUS', true),
+
     'connect_timeout_ms' => env('BUGTRACK_CONNECT_TIMEOUT_MS', 2000),
 
     'timeout_ms' => env('BUGTRACK_TIMEOUT_MS', 3000),
