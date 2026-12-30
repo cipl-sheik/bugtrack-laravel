@@ -28,6 +28,11 @@ final class Client
     /** @var array<string, true> */
     private array $reportedFatals = [];
 
+    private ?Transaction $transaction = null;
+
+    /** True once this request's sampling decision has been made. */
+    private bool $traceDecided = false;
+
     private string $framework = 'php';
 
     /** @var array<string, mixed> */
@@ -183,6 +188,86 @@ final class Client
         } catch (Throwable $ignored) {
         } finally {
             $this->sending = false;
+        }
+    }
+
+    /**
+     * Starts timing the current request. The sampling decision is made once per request:
+     * later calls return the same transaction, or null when the request was not sampled.
+     */
+    public function startTransaction(?float $startTime = null): ?Transaction
+    {
+        if ($this->traceDecided) {
+            return $this->transaction;
+        }
+        $this->traceDecided = true;
+
+        try {
+            $rate = $this->options->tracesSampleRate();
+            if ($rate <= 0.0 || ! $this->shouldSend()) {
+                return null;
+            }
+            if (! $this->isCli() && ! self::canReleaseResponse() && ! $this->options->tracesAllowBlockingSend()) {
+                return null;
+            }
+            if ($rate < 1.0 && (mt_rand() / mt_getrandmax()) >= $rate) {
+                return null;
+            }
+
+            $this->transaction = new Transaction(
+                (string) ($this->transaction() ?? 'unknown'),
+                $startTime,
+                $this->isCli() ? null : (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'),
+            );
+        } catch (Throwable $ignored) {
+            $this->transaction = null;
+        }
+
+        return $this->transaction;
+    }
+
+    /**
+     * True when PHP can finish the response before the script ends (PHP-FPM, LiteSpeed),
+     * which is what lets the transaction be sent without holding up the client.
+     */
+    public static function canReleaseResponse(): bool
+    {
+        return function_exists('fastcgi_finish_request') || function_exists('litespeed_finish_request');
+    }
+
+    public function activeTransaction(): ?Transaction
+    {
+        return $this->transaction;
+    }
+
+    /**
+     * Ends the current transaction and sends it. Call only after the response has gone out:
+     * the send is a blocking HTTP call. Safe to call more than once; only the first call sends.
+     */
+    public function finishTransaction(?int $httpStatus = null, ?float $endTime = null, ?string $name = null): bool
+    {
+        $transaction = $this->transaction;
+        $this->transaction = null;
+        $this->traceDecided = false;
+        if ($transaction === null) {
+            return false;
+        }
+
+        try {
+            $name ??= $this->transaction();
+            if ($name !== null && $name !== '') {
+                $transaction->setName($name);
+            }
+            $transaction->finish($httpStatus, $endTime);
+
+            $tags = array_merge($this->scope->tags(), ['framework' => $this->framework]);
+            $payload = $transaction->toPayload($this->options->environment(), $this->options->release(), $tags);
+
+            $status = $this->transport->sendTransaction($this->options, $payload);
+
+            return $status >= 200 && $status < 300;
+        } catch (Throwable $ignored) {
+            return false;
         }
     }
 

@@ -74,6 +74,17 @@ final class Integrations
                         ? (int) $response->getStatusCode()
                         : null;
                     BugTrack::captureHttpStatus($status);
+
+                    // kernel.terminate runs after the response was sent.
+                    $name = null;
+                    $request = method_exists($event, 'getRequest') ? $event->getRequest() : null;
+                    if (is_object($request) && isset($request->attributes) && method_exists($request, 'getMethod')) {
+                        $route = $request->attributes->get('_route');
+                        if (is_string($route) && $route !== '') {
+                            $name = strtoupper((string) $request->getMethod()).' '.$route;
+                        }
+                    }
+                    BugTrack::client()?->finishTransaction($status, null, $name);
                 });
             }
         } catch (Throwable $ignored) {

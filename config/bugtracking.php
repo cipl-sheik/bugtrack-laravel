@@ -64,4 +64,22 @@ return [
 
     'timeout_ms' => env('BUGTRACK_TIMEOUT_MS', 3000),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Performance tracing
+    |--------------------------------------------------------------------------
+    |
+    | Share of web requests timed and sent as performance transactions, from
+    | 0 (off, the default) to 1 (every request). The transaction is sent after
+    | the response has gone out. Use about 0.2 on busy apps and 1.0 on
+    | low-traffic ones.
+    |
+    */
+
+    'traces_sample_rate' => env('BUGTRACK_TRACES_SAMPLE_RATE', 0),
+
+    // Servers without fastcgi_finish_request (Apache mod_php) cannot release the
+    // response before the send, so tracing stays off there unless this is true.
+    'traces_allow_blocking_send' => env('BUGTRACK_TRACES_ALLOW_BLOCKING_SEND', false),
+
 ];

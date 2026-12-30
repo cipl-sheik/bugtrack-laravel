@@ -102,12 +102,56 @@ final class ErrorHandler
     public function handleShutdown(Client $client): void
     {
         self::$reservedMemory = null;
+        $endTime = microtime(true);
 
         try {
             $this->reportFatal($client);
             $client->captureHttpStatus();
         } catch (Throwable $ignored) {
         }
+
+        try {
+            $active = BugTrack::client() ?? $client;
+            if ($active->activeTransaction() === null) {
+                return;
+            }
+            $status = HttpStatus::current();
+            // Registered from inside shutdown so it runs after every shutdown function the
+            // application registered: the response is released only when the app is done.
+            register_shutdown_function(static function () use ($active, $status, $endTime): void {
+                try {
+                    self::releaseResponse();
+                    $active->finishTransaction($status, $endTime);
+                } catch (Throwable $ignored) {
+                }
+            });
+        } catch (Throwable $ignored) {
+        }
+    }
+
+    /**
+     * Hands the response to the client before the transaction is sent, so the send
+     * does not add to the response time.
+     */
+    private static function releaseResponse(): void
+    {
+        if (function_exists('fastcgi_finish_request')) {
+            fastcgi_finish_request();
+
+            return;
+        }
+        if (function_exists('litespeed_finish_request')) {
+            litespeed_finish_request();
+
+            return;
+        }
+
+        for ($i = ob_get_level(); $i > 0; $i--) {
+            if (! @ob_end_flush()) {
+                break;
+            }
+        }
+        flush();
     }
 
     private function reportFatal(Client $client): void
