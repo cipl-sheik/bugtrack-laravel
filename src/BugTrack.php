@@ -16,7 +16,7 @@ use Throwable;
  */
 class BugTrack
 {
-    public const VERSION = '2.0.0';
+    public const VERSION = '2.1.0';
 
     private static ?Client $client = null;
 
@@ -41,6 +41,12 @@ class BugTrack
             Integrations::boot(self::$client);
         } else {
             Integrations::boot(self::$client);
+        }
+
+        // Web requests only: CLI and queue runs are not timed in this version.
+        if (PHP_SAPI !== 'cli' && PHP_SAPI !== 'phpdbg') {
+            $start = $_SERVER['REQUEST_TIME_FLOAT'] ?? null;
+            self::$client->startTransaction(is_numeric($start) ? (float) $start : null);
         }
     }
 

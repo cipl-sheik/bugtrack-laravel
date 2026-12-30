@@ -92,6 +92,22 @@ try {
 \Ciplnew\BugTracking\BugTrack::addBreadcrumb('app', 'checkout started');
 ```
 
+## Performance
+
+The SDK can time each web request and send it as a performance transaction (name, duration, HTTP method and status) to `/api/v1/performance/transactions` on the same host and with the same key as error reports. It is off by default.
+
+```env
+BUGTRACK_TRACES_SAMPLE_RATE=0.2
+```
+
+The value is the share of requests to time, from `0` (off) to `1` (all). Use about `0.2` for busy apps and `1.0` for low-traffic apps. In Core PHP pass `'traces_sample_rate' => 0.2` to `BugTrack::init()`.
+
+- One transaction per request, no spans yet. Laravel names it by route (`GET /orders/{id}`), Symfony by route name, other apps by request path.
+- A `5xx` response is recorded as `error`, everything else as `ok`.
+- The transaction is sent after the response has gone out: Laravel from a terminable middleware, Symfony on `kernel.terminate`, Core PHP and CodeIgniter from the last shutdown function after `fastcgi_finish_request()`.
+- This needs PHP-FPM or LiteSpeed. On servers that cannot release the response early (Apache `mod_php`, `php -S`) nothing is traced unless you set `BUGTRACK_TRACES_ALLOW_BLOCKING_SEND=true`, because there the send keeps the connection open for its duration.
+- CLI commands and queue jobs are not timed.
+
 ## What is sent
 
 JSON matching the Go ingest contract: `exception`, `stacktrace` with source context, `request`, `response.status` for HTTP 4xx/5xx, `user`, `runtime`, `framework`, `tags`, `breadcrumbs`, `sdk.name=bugtrack` (`bugtrack-laravel` on Laravel).

@@ -20,6 +20,30 @@ final class Dsn
     }
 
     /**
+     * Endpoint for performance transactions, on the same host as the ingest endpoint.
+     */
+    public function performanceUrl(): string
+    {
+        if ($this->ingestUrl === '') {
+            return '';
+        }
+
+        $path = '/api/v1/performance/transactions';
+        $base = preg_replace('#/api/v\d+/ingest/?(\?.*)?$#', '', $this->ingestUrl, 1, $count);
+        if (is_string($base) && $count === 1) {
+            return $base.$path;
+        }
+
+        $parts = parse_url($this->ingestUrl);
+        if (! is_array($parts) || empty($parts['host'])) {
+            return '';
+        }
+        $port = isset($parts['port']) ? ':'.$parts['port'] : '';
+
+        return ($parts['scheme'] ?? 'http').'://'.$parts['host'].$port.$path;
+    }
+
+    /**
      * @param array<string, mixed> $options
      */
     public static function fromOptions(array $options): self

@@ -33,6 +33,8 @@ class BugTrackServiceProvider extends ServiceProvider
             'capture_http_status' => config('bugtracking.capture_http_status', true),
             'connect_timeout_ms' => config('bugtracking.connect_timeout_ms'),
             'timeout_ms' => config('bugtracking.timeout_ms'),
+            'traces_sample_rate' => config('bugtracking.traces_sample_rate'),
+            'traces_allow_blocking_send' => config('bugtracking.traces_allow_blocking_send'),
             'project_root' => function_exists('base_path') ? base_path() : null,
             'framework' => 'laravel',
             'sdk_name' => 'bugtrack-laravel',

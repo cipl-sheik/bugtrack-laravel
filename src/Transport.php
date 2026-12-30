@@ -46,6 +46,31 @@ final class Transport
     }
 
     /**
+     * Posts one performance transaction. Returns the HTTP status, or 0 when nothing was sent.
+     * Never throws: a failed send must not affect the application.
+     *
+     * @param array<string, mixed> $payload
+     */
+    public function sendTransaction(Options $options, array $payload): int
+    {
+        try {
+            $dsn = $options->dsn();
+            $url = $dsn->performanceUrl();
+            if ($url === '' || $dsn->apiKey === '') {
+                return 0;
+            }
+
+            if ($this->sender !== null) {
+                return (int) ($this->sender)($url, $dsn->apiKey, $payload, $options);
+            }
+
+            return $this->curlSend($url, $dsn->apiKey, $payload, $options);
+        } catch (\Throwable $ignored) {
+            return 0;
+        }
+    }
+
+    /**
      * @param array<string, mixed> $payload
      */
     private function curlSend(string $url, string $key, array $payload, Options $options): int
